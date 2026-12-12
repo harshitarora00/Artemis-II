@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Artemis II: Integrity</title>
+<meta name="description" content="A cinematic, scroll-driven tribute to NASA's Artemis II lunar flyby (April 1-10, 2026): Three.js journey, crew voices, real NASA photographs and launch footage.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+  /* Layout concept: a fixed Three.js "window" onto the trajectory; scrolling flies the camera along Orion's free-return path,
+     chapter cards surface over it, then the page lands on opaque reference sections (crew, voices, gallery, films). */
+  :root{
+    --bg:#04060d; --ink:#e9eef7; --mute:#93a0b8; --ice:#9fd0ff; --amber:#ffb454;
+    --line:rgba(160,190,230,.18); --panel:rgba(5,9,18,.74);
+    --display:"Barlow Condensed","Arial Narrow",Impact,sans-serif;
+    --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+    --gutter:max(16px,env(safe-area-inset-left,0px));
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  img,video{max-width:100%;display:block}
+  a{color:var(--ice)}
+  a:focus-visible,button:focus-visible,video:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+  h1,h2,h3{font-family:var(--display);font-weight:600;line-height:.95;margin:0;letter-spacing:.01em;text-wrap:balance}
+  .eyebrow{font:500 .75rem/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--amber)}
+  .wrap{width:min(1180px,100%);margin-inline:auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+
+  /* fixed 3D window */
+  #gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block;background:#02030a}
+  .no-gl #gl{display:none}
+  .no-gl body{background:radial-gradient(ellipse at 30% 20%,#10213f,#02030a 70%)}
+  .vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+  .grain{position:fixed;inset:-50%;z-index:60;pointer-events:none;opacity:.09;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    animation:grain 1.1s steps(6) infinite}
+  @keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+
+  /* top nav */
+  nav.top{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:space-between;align-items:center;gap:16px;
+    padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px var(--gutter);
+    background:linear-gradient(#02030acc,transparent);pointer-events:none}
+  nav.top *{pointer-events:auto}
+  .brand{font:600 1.15rem/1 var(--display);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;color:var(--ink)}
+  .brand b{color:var(--amber);font-weight:600}
+  nav.top ul{display:flex;gap:18px;list-style:none;margin:0;padding:0;font:500 .72rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase}
+  nav.top a{color:var(--mute);text-decoration:none}
+  nav.top a:hover{color:var(--ink)}
+  @media(max-width:720px){nav.top ul li:nth-child(n+3){display:none}}
+
+  /* journey */
+  #journey{position:relative;height:900vh;z-index:2}
+  .stage{position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden}
+  .bars::before,.bars::after{content:"";position:absolute;left:0;right:0;height:5.5vh;background:#000;z-index:3}
+  .bars::before{top:0}.bars::after{bottom:0}
+  .intro{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+    padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,calc(env(safe-area-inset-left,0px) + 4vw));transition:opacity .4s linear;z-index:2;pointer-events:none}
+  .intro h1{font-size:clamp(4.2rem,17vw,13rem);letter-spacing:.04em;text-transform:uppercase;line-height:.82;text-shadow:0 8px 60px #000}
+  .intro h1 span{display:block;color:var(--ice)}
+  .intro p{max-width:34ch;margin:22px 0 0;color:#cfd8e8;font-size:1.05rem;text-shadow:0 2px 20px #000}
+  .intro .hint{margin-top:34px;font:500 .72rem/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--amber)}
+  .hint i{display:inline-block;width:1px;height:34px;background:var(--amber);vertical-align:middle;margin-left:12px;animation:drip 1.6s ease-in-out infinite;transform-origin:top}
+  @keyframes drip{0%{transform:scaleY(0)}60%{transform:scaleY(1)}100%{transform:scaleY(1);opacity:0}}
+
+  .cards{position:absolute;left:0;right:0;bottom:calc(5.5vh + 18px);z-index:2;padding-inline:max(16px,calc(env(safe-area-inset-left,0px) + 3vw)) max(16px,env(safe-area-inset-right,0px));pointer-events:none}
+  .card{position:absolute;left:max(16px,calc(env(safe-area-inset-left,0px) + 3vw));bottom:0;width:min(560px,calc(100% - 32px));
+    background:var(--panel);border:1px solid var(--line);border-left:2px solid var(--amber);padding:20px 22px 22px;
+    backdrop-filter:blur(8px);opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s ease;pointer-events:none}
+  .card.on{opacity:1;transform:none;pointer-events:auto}
+  .card h2{font-size:clamp(2rem,5vw,3.1rem);margin:10px 0 10px;text-transform:uppercase}
+  .card p{margin:0;color:#cdd6e6;font-size:.98rem}
+  .card blockquote{margin:14px 0 0;padding:0;font:500 1.12rem/1.4 var(--body);color:#fff}
+  .card blockquote::before{content:"\201C"}
+  .card blockquote::after{content:"\201D"}
+  .card cite{display:block;margin-top:6px;font:400 .72rem/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ice);font-style:normal}
+  @media(max-width:640px){.card{padding:16px}.card p{font-size:.9rem}.card blockquote{font-size:1rem}}
+
+  .hud{position:absolute;z-index:2;top:calc(5.5vh + 54px);right:max(16px,env(safe-area-inset-right,0px));text-align:right;font:400 .72rem/1.7 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);text-shadow:0 1px 8px #000}
+  .hud b{display:block;font:500 1.55rem/1.15 var(--mono);color:var(--ink);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+  .hud em{font-style:normal;color:var(--amber)}
+  .dots{position:absolute;z-index:2;right:max(10px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
+  .dots button{width:26px;height:26px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}
+  .dots button::before{content:"";width:7px;height:7px;border-radius:50%;background:#ffffff44;transition:.3s}
+  .dots button.on::before{background:var(--amber);transform:scale(1.5)}
+  .dots button:hover::before{background:#fff}
+  @media(max-width:640px){.hud{top:calc(5.5vh + 46px)}.hud b{font-size:1.15rem}}
+
+  /* content sections */
+  section.block{position:relative;z-index:2;background:linear-gradient(rgba(4,6,13,.9),rgba(4,6,13,.97));padding:clamp(64px,10vw,120px) 0}
+  section.solid{background:var(--bg)}
+  .sec-head{display:grid;gap:14px;margin-bottom:44px;max-width:62ch}
+  .sec-head h2{font-size:clamp(2.6rem,7vw,5rem);text-transform:uppercase}
+  .sec-head p{margin:0;color:var(--mute)}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+  .stat{padding:26px 22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0}
+  .stat b{display:block;font:600 clamp(2.4rem,5vw,3.6rem)/1 var(--display);color:var(--ink);letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  .stat b small{font-size:.45em;color:var(--amber);margin-left:4px;letter-spacing:.08em}
+  .stat span{display:block;margin-top:8px;font:400 .72rem/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+
+  .crew{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+  .member{border:1px solid var(--line);background:#070c18;padding:26px 22px;display:flex;flex-direction:column;gap:12px;min-width:0}
+  .member .role{font:500 .72rem/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+  .member h3{font-size:2.3rem;text-transform:uppercase}
+  .member .agency{font:400 .75rem/1 var(--mono);letter-spacing:.1em;color:var(--ice);text-transform:uppercase}
+  .member p{margin:0;color:#b9c4d8;font-size:.93rem}
+  .member .first{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:500 .8rem/1.5 var(--mono);color:var(--ink)}
+  .crewshot{margin-top:16px;position:relative;border:1px solid var(--line);overflow:hidden;background:#070c18}
+  .crewshot img{width:100%;max-height:560px;object-fit:cover}
+
+  .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
+  .filters button{background:none;color:var(--mute);border:1px solid var(--line);padding:9px 16px;font:500 .72rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+  .filters button[aria-pressed="true"]{background:var(--ink);color:#05080f;border-color:var(--ink)}
+  .filters button:hover{border-color:var(--ice);color:var(--ink)}
+  .filters button[aria-pressed="true"]:hover{color:#05080f}
+  .quotes{columns:2 380px;column-gap:18px}
+  .q{break-inside:avoid;margin:0 0 18px;border:1px solid var(--line);padding:24px 24px 20px;background:#070c18;min-width:0}
+  .q[hidden]{display:none}
+  .q p{margin:0;font:500 1.3rem/1.4 var(--body);color:#fff;text-wrap:pretty}
+  .q p::before{content:"\201C";color:var(--amber);margin-right:2px}
+  .q p::after{content:"\201D";color:var(--amber)}
+  .q footer{margin-top:16px;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;font:400 .72rem/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .q footer b{color:var(--ice);font-weight:500}
+  .q footer a{color:var(--mute)}
+  .q.big p{font-size:1.65rem}
+
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .shot{margin:0;position:relative;background:#070c18;border:1px solid var(--line);min-width:0}
+  .shot button{display:block;width:100%;border:0;padding:0;background:#02030a;cursor:zoom-in;aspect-ratio:3/2;overflow:hidden}
+  .shot img{width:100%;height:100%;object-fit:cover;transition:transform .8s ease}
+  .shot button:hover img{transform:scale(1.04)}
+  .shot figcaption{padding:12px 14px 14px;font-size:.85rem;color:#b9c4d8}
+  .shot figcaption b{display:block;font:500 .72rem/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--amber);margin-bottom:4px}
+  .shot.failed button{display:grid;place-items:center;cursor:default}
+  .shot.failed button::after{content:"Image unavailable offline";color:var(--mute);font:400 .75rem var(--mono)}
+  .shot.failed img{display:none}
+  .shot.wide{grid-column:span 2}
+  @media(max-width:700px){.shot.wide{grid-column:auto}}
+
+  .films{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+  .film{border:1px solid var(--line);background:#070c18;min-width:0}
+  .film video{width:100%;aspect-ratio:16/9;background:#000}
+  .film div{padding:14px 16px 16px;font-size:.88rem;color:#b9c4d8}
+  .film b{display:block;font:500 .72rem/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--amber);margin-bottom:4px}
+  .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+  .links a{border:1px solid var(--line);padding:10px 16px;font:500 .72rem/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;text-decoration:none;color:var(--ink)}
+  .links a:hover{border-color:var(--ice);color:var(--ice)}
+
+  .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+  .next div{border-top:2px solid var(--amber);padding-top:14px}
+  .next h3{font-size:1.8rem;text-transform:uppercase;margin-bottom:6px}
+  .next p{margin:0;color:#b9c4d8;font-size:.93rem}
+
+  footer.site{position:relative;z-index:2;background:#02030a;border-top:1px solid var(--line);padding:46px 0 calc(46px + env(safe-area-inset-bottom,0px));font-size:.82rem;color:var(--mute)}
+  footer.site h3{font-size:1.3rem;color:var(--ink);text-transform:uppercase;margin-bottom:12px}
+  footer.site ul{margin:0 0 22px;padding-left:18px;columns:2 320px}
+  footer.site li{margin-bottom:4px;break-inside:avoid}
+  footer.site p{max-width:80ch}
+
+  /* lightbox */
+  .lb{position:fixed;inset:0;z-index:100;background:rgba(2,3,10,.94);display:none;grid-template-rows:1fr auto;gap:12px;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
+  .lb.on{display:grid}
+  .lb img{margin:auto;max-height:100%;width:auto;object-fit:contain;min-height:0}
+  .lb p{margin:0;text-align:center;color:#cdd6e6;font-size:.9rem}
+  .lb button{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:16px;background:none;border:1px solid var(--line);color:var(--ink);padding:9px 14px;font:500 .72rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+
+  @media(prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .grain{animation:none}
+    .hint i{animation:none}
+    .card,.shot img{transition:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="vignette"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<nav class="top">
+  <a class="brand" href="#top">Artemis <b>II</b></a>
+  <ul>
+    <li><a href="#crew">Crew</a></li>
+    <li><a href="#voices">Voices</a></li>
+    <li><a href="#gallery">Photographs</a></li>
+    <li><a href="#films">Films</a></li>
+  </ul>
+</nav>
+
+<main id="top">
+<section id="journey" aria-label="Interactive journey of the Artemis II mission">
+  <div class="stage bars">
+    <div class="intro" id="intro">
+      <div class="eyebrow">April 1 &ndash; 10, 2026 &middot; Orion &ldquo;Integrity&rdquo;</div>
+      <h1 style="margin-top:18px">Artemis<span>II</span></h1>
+      <p>Four people. Ten days. The first crew to fly to the Moon in more than fifty years. Scroll to ride along.</p>
+      <div class="hint">Scroll to fly<i></i></div>
+    </div>
+    <div class="hud" aria-hidden="true">
+      <span id="hudDay">Flight day 1</span>
+      <b id="hudDist">0 mi</b>
+      <span>from Earth &middot; <em>scroll-linked</em></span>
+    </div>
+    <div class="dots" id="dots" role="navigation" aria-label="Mission chapters"></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<section class="block" id="stats">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">Mission in numbers</div>
+      <h2>Farther than anyone has ever been</h2>
+      <p>Artemis II flew a free-return path around the far side of the Moon, testing Orion with a crew aboard ahead of a landing attempt planned for Artemis IV.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>252,756<small>mi</small></b><span>Record distance from Earth (406,771 km), past Apollo 13</span></div>
+      <div class="stat"><b>~10<small>days</small></b><span>Launch Apr 1, 6:35 p.m. EDT &middot; splashdown Apr 10, 8:07 p.m. EDT</span></div>
+      <div class="stat"><b>24,664<small>mph</small></b><span>Entry speed, slowing to a 19 mph splashdown off San Diego</span></div>
+      <div class="stat"><b>~54<small>min</small></b><span>Total solar eclipse seen by the crew from behind the Moon</span></div>
+      <div class="stat"><b>~40<small>min</small></b><span>Planned loss of signal while Orion passed behind the Moon</span></div>
+      <div class="stat"><b>1&frasl;4</b><span>Of the far side seen in daylight with human eyes, a first</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="block solid" id="crew">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">The crew</div>
+      <h2>Four astronauts, two nations</h2>
+      <p>Together since their selection in April 2023, they trained in Orion simulators for hundreds of hours before flying the mission.</p>
+    </div>
+    <div class="crew">
+      <article class="member">
+        <div class="role">Commander</div><h3>Reid Wiseman</h3><div class="agency">NASA</div>
+        <p>Former chief of the Astronaut Office and a naval aviator, with 165 days in space on a previous International Space Station flight.</p>
+        <div class="first">Named a lunar crater &ldquo;Carroll&rdquo; for his late wife, at his crewmates&rsquo; suggestion.</div>
+      </article>
+      <article class="member">
+        <div class="role">Pilot</div><h3>Victor Glover</h3><div class="agency">NASA</div>
+        <p>Spent 168 days on the space station on a previous flight. Called the mission&rsquo;s &ldquo;space poet&rdquo; for his words from lunar distance.</p>
+        <div class="first">First person of color to fly beyond low Earth orbit.</div>
+      </article>
+      <article class="member">
+        <div class="role">Mission specialist</div><h3>Christina Koch</h3><div class="agency">NASA</div>
+        <p>Spent nearly a year aboard the space station on a previous mission before flying to the Moon.</p>
+        <div class="first">First woman to travel beyond low Earth orbit.</div>
+      </article>
+      <article class="member">
+        <div class="role">Mission specialist</div><h3>Jeremy Hansen</h3><div class="agency">Canadian Space Agency</div>
+        <p>Artemis II was his first spaceflight, and he carried maple cookies that the crew shared during the lunar flyby.</p>
+        <div class="first">First non-American to travel beyond low Earth orbit.</div>
+      </article>
+    </div>
+    <figure class="crewshot" style="margin:16px 0 0">
+      <img id="crewImg" src="https://planetary.s3.amazonaws.com/web/assets/pictures/artemis-ii-crew-hug_2026-04-11-125655_oyrr.jpg" alt="The four Artemis II astronauts sharing a group hug inside Orion" loading="lazy">
+      <figcaption style="padding:12px 16px;font-size:.85rem;color:#b9c4d8">The crew shares a group hug the day after the lunar flyby. Credit: NASA.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="block" id="voices">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">Voices from Integrity</div>
+      <h2>What they said</h2>
+      <p>Words spoken from Orion, in news conferences and on the way home, with the source of each one.</p>
+    </div>
+    <div class="filters" role="group" aria-label="Filter quotes by speaker" id="filters"></div>
+    <div class="quotes" id="quotes"></div>
+  </div>
+</section>
+
+<section class="block solid" id="gallery">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">Photographs</div>
+      <h2>Through Orion&rsquo;s windows</h2>
+      <p>Real images from the mission. Select any photograph to enlarge it.</p>
+    </div>
+    <div class="gallery" id="gallery-grid"></div>
+  </div>
+</section>
+
+<section class="block" id="films">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">Footage</div>
+      <h2>Liftoff, from every angle</h2>
+      <p>Multi-camera launch edits from NASA&rsquo;s Scientific Visualization Studio, including onboard camera footage.</p>
+    </div>
+    <div class="films">
+      <div class="film">
+        <video controls preload="none" playsinline poster="https://svs.gsfc.nasa.gov/vis/a030000/a031300/a031385/Artemis2-Launch_00000.png">
+          <source src="https://svs.gsfc.nasa.gov/vis/a030000/a031300/a031385/Artemis-2-launch-short-1080.mp4" type="video/mp4">
+          Your browser cannot play this video. <a href="https://svs.gsfc.nasa.gov/31385/">Open it on NASA SVS.</a>
+        </video>
+        <div><b>Launch, short edit &middot; 1080p</b>Space Launch System lifts off from Launch Complex 39B on April 1, 2026. Credit: NASA/SVS.</div>
+      </div>
+      <div class="film">
+        <video controls preload="none" playsinline poster="https://svs.gsfc.nasa.gov/vis/a030000/a031300/a031385/Artemis2-Launch_00000.png">
+          <source src="https://svs.gsfc.nasa.gov/vis/a030000/a031300/a031385/Artemis-2-launch-long-1080.mp4" type="video/mp4">
+          Your browser cannot play this video. <a href="https://svs.gsfc.nasa.gov/31385/">Open it on NASA SVS.</a>
+        </video>
+        <div><b>Launch, long multi-camera edit &middot; 1080p</b>The extended cut with onboard camera footage. Credit: NASA/SVS.</div>
+      </div>
+    </div>
+    <div class="links">
+      <a href="https://www.nasa.gov/video-detail/artemis-ii-flight-day-1-highlights/" target="_blank" rel="noopener">Flight Day 1 highlights &middot; NASA</a>
+      <a href="https://www.nasa.gov/video-detail/art002m1200912238c-meco-cab3-720/" target="_blank" rel="noopener">Cabin views through main engine cutoff &middot; NASA</a>
+      <a href="https://www.cbsnews.com/video/the-most-stunning-moments-from-the-artemis-ii-mission-to-the-moon/" target="_blank" rel="noopener">Most stunning moments &middot; CBS News</a>
+      <a href="https://www.nationalgeographic.com/science/article/artemis-ii-astronauts-moon-crater-reid-wiseman-jeremy-hansen-video" target="_blank" rel="noopener">The Carroll crater conversation &middot; National Geographic</a>
+    </div>
+  </div>
+</section>
+
+<section class="block solid" id="next">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">What comes next</div>
+      <h2>The road to the surface</h2>
+    </div>
+    <div class="next">
+      <div><h3>Artemis III &middot; mid-2027</h3><p>Astronauts fly Orion to Earth orbit and practice rendezvous and docking with one or two commercial lunar landers.</p></div>
+      <div><h3>Artemis IV &middot; 2028</h3><p>Planned to land a crew of two near the Moon&rsquo;s south pole.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <h3>Sources</h3>
+    <ul>
+      <li><a href="https://www.cbsnews.com/news/artemis-ii-nasa-astronauts-head-back-on-earth/">CBS News, William Harwood</a></li>
+      <li><a href="https://www.planetary.org/articles/the-best-images-from-artemis-ii">The Planetary Society, best images</a></li>
+      <li><a href="https://www.geekwire.com/2026/moon-joy-artemis-2-distance-record/">GeekWire, Moon joy</a></li>
+      <li><a href="https://www.space.com/space-exploration/artemis/we-are-ready-for-every-scenario-nasas-artemis-2-astronauts-say-theyre-all-set-for-historic-flight-to-the-moon">Space.com, crew preview</a></li>
+      <li><a href="https://www.inquirer.com/news/nation-world/artemis-ii-astronauts-moon-return-earth-20260410.html">Associated Press via Inquirer</a></li>
+      <li><a href="https://www.pbs.org/newshour/science/watch-live-artemis-ii-blasts-off-on-journey-sending-astronauts-around-the-moon">PBS NewsHour, launch</a></li>
+      <li><a href="https://svs.gsfc.nasa.gov/31385/">NASA Scientific Visualization Studio</a></li>
+      <li><a href="https://www.nationalgeographic.com/science/article/artemis-ii-astronauts-moon-crater-reid-wiseman-jeremy-hansen-video">National Geographic</a></li>
+    </ul>
+    <p>An independent fan tribute, not an official NASA site. Photographs and video are NASA imagery, loaded directly from The Planetary Society and NASA servers; most NASA media is in the public domain under NASA&rsquo;s media usage guidelines. The 3D scene is procedural and not to scale: Earth, the Moon and the distance between them are compressed, and the distance readout is scaled to the record 252,756 miles. Quotes are as reported by the linked sources, with ellipses where the original has them.</p>
+  </div>
+</footer>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Enlarged photograph">
+  <button type="button" id="lbClose">Close</button>
+  <img id="lbImg" alt="">
+  <p id="lbCap"></p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- DATA ---------- */
+var P_IMG = "https://planetary.s3.amazonaws.com/web/assets/pictures/";
+var chapters = [
+  {at:0.00, kick:"Apr 1 · 6:35 p.m. EDT · Launch Complex 39B", title:"Liftoff",
+   body:"A 322-foot Space Launch System rocket carries Orion “Integrity” and its crew from Kennedy Space Center, the same Florida site that launched Apollo.",
+   quote:{who:"Reid Wiseman, five minutes into flight", text:"We have a beautiful moonrise, we’re headed right at it."}},
+  {at:0.13, kick:"Apr 2 · Flight day 2", title:"Burn for the Moon",
+   body:"After the translunar injection burn, the crew looks back through Orion’s windows. Wiseman photographs Earth as the ship leaves low orbit behind.",
+   quote:{who:"Victor Glover, April 2", text:"Trust us, you look amazing, you look beautiful."}},
+  {at:0.27, kick:"Apr 6 · 12:37 a.m. EDT", title:"Falling to the Moon",
+   body:"Orion crosses into the lunar sphere of influence, where the Moon’s gravity becomes the stronger pull.",
+   quote:{who:"Christina Koch", text:"We are now falling to the Moon rather than rising away from Earth. It is an amazing milestone!"}},
+  {at:0.40, kick:"Apr 6 · Before the far side", title:"Last words before silence",
+   body:"Just before Orion passes behind the Moon and radio contact drops, Glover speaks to everyone on Earth.",
+   quote:{who:"Victor Glover", text:"As we prepare to go out of radio communication, we’re still able to feel your love from Earth. And to all of you down there on Earth, and around Earth, we love you from the moon. We will see you on the other side."}},
+  {at:0.52, kick:"Apr 6 · Behind the Moon", title:"Eclipse",
+   body:"With the Moon between Orion and the Sun, the crew watches a total solar eclipse for nearly 54 minutes, with the corona, stars and Earthlight on the lunar disk.",
+   quote:{who:"Reid Wiseman", text:"It’s just indescribable. No matter how long we look at this, our brains are not processing this image in front of us."}},
+  {at:0.62, kick:"Apr 6 · 6:41 p.m. EDT", title:"Earthset",
+   body:"Earth sinks behind the lunar horizon, an echo of Apollo 8’s Earthrise. The crew shares maple cookies and takes a few minutes to reflect.",
+   quote:{who:"Reid Wiseman", text:"It is amazing to watch your home planet disappear behind the moon... It was just an unbelievable sight. And then it was gone."}},
+  {at:0.72, kick:"Apr 6 · Signal reacquired", title:"Comm check",
+   body:"After about forty minutes of silence, Koch opens the channel. Houston answers.",
+   quote:{who:"Christina Koch", text:"We will explore. We will build. We will build ships. We will visit again... But ultimately, we will always choose Earth. We will always choose each other."}},
+  {at:0.84, kick:"Apr 6 – 7 · Lunar far side", title:"Carroll",
+   body:"During the flyby Jeremy Hansen radios Mission Control to name a small bright crater for Wiseman’s late wife, spelling out her name. The name is informal; the International Astronomical Union has not acted on it.",
+   quote:{who:"Reid Wiseman", text:"When Jeremy spelled Carroll’s name, C A R R O L L, I think for me that’s when I was overwhelmed with emotion."}},
+  {at:0.94, kick:"Apr 10 · 8:07 p.m. EDT · Pacific Ocean", title:"Splashdown",
+   body:"Orion hits the atmosphere at 24,664 mph on a revised entry path, then slows to 19 mph and lands off San Diego. The Navy recovers the crew aboard USS John P. Murtha.",
+   quote:{who:"Rob Navias, NASA mission commentator", text:"A perfect bull’s-eye splashdown."}}
+];
+
+var quotes = [
+  {who:"Reid Wiseman", text:"We have a beautiful moonrise, we’re headed right at it.", ctx:"Five minutes after launch, April 1", src:"PBS NewsHour", url:"https://www.pbs.org/newshour/science/watch-live-artemis-ii-blasts-off-on-journey-sending-astronauts-around-the-moon"},
+  {who:"Jeremy Hansen", text:"It truly is an absolute privilege.", ctx:"Before launch", src:"Space.com", url:"https://www.space.com/space-exploration/artemis/we-are-ready-for-every-scenario-nasas-artemis-2-astronauts-say-theyre-all-set-for-historic-flight-to-the-moon"},
+  {who:"Victor Glover", text:"Trust us, you look amazing, you look beautiful.", ctx:"To Earth, April 2", src:"Synchrony in Science & Arts", url:"https://physicist-artist.com/2026/04/22/earth-day-2026-perspectives-from-earth-space/"},
+  {who:"Christina Koch", text:"We are now falling to the Moon rather than rising away from Earth. It is an amazing milestone!", ctx:"Entering the lunar sphere of influence, April 6", src:"Local news photo gallery (NASA)", url:"https://wjla.com/news/instagram/gallery/photos-nasa-releases-first-images-from-artemis-iis-historic-lunar-flyby-astronauts-kennedy-space-center-far-side-of-the-moon-gravity-apollo-13-trump-message-splashdown?photo=35"},
+  {who:"Victor Glover", text:"As we prepare to go out of radio communication, we’re still able to feel your love from Earth. And to all of you down there on Earth, and around Earth, we love you from the moon. We will see you on the other side.", ctx:"Before the far-side blackout, April 6", src:"GeekWire", url:"https://www.geekwire.com/2026/moon-joy-artemis-2-distance-record/", big:true},
+  {who:"Victor Glover", text:"There are stars… An unreal view… It’s quite a wicked view.", ctx:"During the eclipse, April 6", src:"The Planetary Society", url:"https://www.planetary.org/space-images/solar-eclipse-from-orion"},
+  {who:"Reid Wiseman", text:"It’s just indescribable. No matter how long we look at this, our brains are not processing this image in front of us. It is absolutely spectacular, surreal.", ctx:"During the eclipse, April 6", src:"The Planetary Society", url:"https://www.planetary.org/space-images/solar-eclipse-from-orion"},
+  {who:"Reid Wiseman", text:"It is amazing to watch your home planet disappear behind the moon... It was just an unbelievable sight. And then it was gone.", ctx:"On Earthset, news conference April 8", src:"CBS News", url:"https://www.cbsnews.com/news/artemis-ii-nasa-astronauts-head-back-on-earth/"},
+  {who:"Christina Koch", text:"Houston, Integrity, comm check. It is so great to hear from Earth again.", ctx:"Signal reacquired after the far side, April 6", src:"Daily Positive", url:"https://dailypositive24.com/50102"},
+  {who:"Christina Koch", text:"We will explore. We will build. We will build ships. We will visit again. We will construct science outposts. We will drive rovers. We will do radio astronomy. We will found companies. We will bolster industry. We will inspire. But ultimately, we will always choose Earth. We will always choose each other.", ctx:"Back in contact, April 6", src:"U.S. News Network", url:"https://www.usnn.news/homeward-bound-artemis-ii-leaves-lunar-space-reveals-earthset-photos/", big:true},
+  {who:"Mission Control", text:"Integrity, from Earth, our single system, fragile and interconnected, we copy.", ctx:"Houston’s reply to Koch", src:"Yahoo Lifestyle", url:"https://www.yahoo.com/lifestyle/articles/artemis-ii-gave-us-heroes-124300510.html"},
+  {who:"Reid Wiseman", text:"When Jeremy spelled Carroll’s name, C A R R O L L, I think for me that’s when I was overwhelmed with emotion.", ctx:"On naming the crater, April 8", src:"CBS News", url:"https://www.cbsnews.com/news/artemis-ii-nasa-astronauts-head-back-on-earth/"},
+  {who:"Victor Glover", text:"We saw great simulations made by our lunar science team, but when that actually happened, it just blew us all away.", ctx:"On the eclipse, April 8", src:"CBS News", url:"https://www.cbsnews.com/news/artemis-ii-nasa-astronauts-head-back-on-earth/"},
+  {who:"Reid Wiseman", text:"The overwhelming emotion I was feeling there, while I was looking at it, was: I want to go.", ctx:"To Jeremy Hansen, on the Moon", src:"National Geographic", url:"https://www.nationalgeographic.com/science/article/artemis-ii-astronauts-moon-crater-reid-wiseman-jeremy-hansen-video"},
+  {who:"Jeremy Hansen", text:"I mean, I don’t want to live there. I’d love to explore for a little bit.", ctx:"Replying to Wiseman", src:"National Geographic", url:"https://www.nationalgeographic.com/science/article/artemis-ii-astronauts-moon-crater-reid-wiseman-jeremy-hansen-video"},
+  {who:"Victor Glover", text:"All the good stuff is coming back with us.", ctx:"Two days before splashdown", src:"CBS News", url:"https://www.cbsnews.com/news/artemis-ii-nasa-astronauts-head-back-on-earth/"},
+  {who:"Rob Navias", text:"A perfect bull’s-eye splashdown.", ctx:"NASA mission commentary, April 10", src:"Associated Press via Inquirer", url:"https://www.inquirer.com/news/nation-world/artemis-ii-astronauts-moon-return-earth-20260410.html"}
+];
+
+var photos = [
+  {f:"artemis-ii-launch-plume.jpg", t:"Launch plume", d:"April 1 · The SLS rocket climbs away from Launch Complex 39B.", c:"NASA/Aubrey Gemignani", wide:true},
+  {f:"earth-from-artemis-ii-day-2.jpeg", t:"Earth, day 2", d:"April 2 · Taken by Reid Wiseman after the engine burn toward the Moon.", c:"NASA/Reid Wiseman"},
+  {f:"moon-and-earth-from-orion.jpg", t:"The Moon and Earth", d:"April 6 · Earth sets over the curved lunar limb. Orientale basin sits on the visible edge.", c:"NASA"},
+  {f:"earthset-artemis-ii.jpg", t:"Earthset", d:"April 6, 6:41 p.m. EDT · A muted blue Earth with bright white clouds sets behind cratered lunar terrain.", c:"NASA", wide:true},
+  {f:"solar-eclipse-from-artemis-ii.jpg", t:"Eclipse from Orion", d:"April 6 · The Moon blocks the Sun for nearly 54 minutes; the corona and Earthlight are visible.", c:"NASA"},
+  {f:"artemis-ii-crew-hug_2026-04-11-125655_oyrr.jpg", t:"Crew hug", d:"The day after the flyby. The crew said they would miss each other most.", c:"NASA"},
+  {f:"artemis-ii-splashdown.jpg", t:"Splashdown", d:"April 10, 8:07 p.m. EDT · Orion lands in the Pacific off San Diego.", c:"NASA"}
+];
+
+/* ---------- DOM: chapters, hud, dots ---------- */
+var cardsEl = document.getElementById("cards"), dotsEl = document.getElementById("dots");
+var cardNodes = [], dotNodes = [];
+chapters.forEach(function(c,i){
+  var el = document.createElement("article");
+  el.className = "card";
+  el.setAttribute("aria-label", c.title);
+  el.innerHTML = '<div class="eyebrow"></div><h2></h2><p></p><blockquote></blockquote><cite></cite>';
+  el.children[0].textContent = c.kick;
+  el.children[1].textContent = c.title;
+  el.children[2].textContent = c.body;
+  if(c.quote){ el.children[3].textContent = c.quote.text; el.children[4].textContent = c.quote.who; }
+  else { el.children[3].remove(); el.children[3].remove(); }
+  cardsEl.appendChild(el); cardNodes.push(el);
+  var b = document.createElement("button");
+  b.type = "button"; b.setAttribute("aria-label", "Go to " + c.title);
+  b.addEventListener("click", function(){ scrollToT(c.at + 0.012); });
+  dotsEl.appendChild(b); dotNodes.push(b);
+});
+var journey = document.getElementById("journey");
+function journeyRange(){ return journey.offsetHeight - window.innerHeight; }
+function journeyTop(){ return journey.getBoundingClientRect().top + window.scrollY; }
+function scrollToT(t){ window.scrollTo({top: journeyTop() + t*journeyRange(), behavior: reduce ? "auto" : "smooth"}); }
+
+var tTarget = 0, tSmooth = 0, active = -1;
+function readScroll(){
+  var r = journeyRange();
+  tTarget = r > 0 ? Math.min(1, Math.max(0, (window.scrollY - journeyTop())/r)) : 0;
+}
+window.addEventListener("scroll", readScroll, {passive:true});
+window.addEventListener("resize", readScroll);
+readScroll();
+
+var hudDay = document.getElementById("hudDay"), hudDist = document.getElementById("hudDist"), intro = document.getElementById("intro");
+function setActive(t){
+  var idx = 0;
+  for(var i=0;i<chapters.length;i++){ if(t >= chapters[i].at - 0.005) idx = i; }
+  if(t < 0.035) idx = -1;
+  if(idx !== active){
+    active = idx;
+    cardNodes.forEach(function(n,i){ n.classList.toggle("on", i===idx); });
+    dotNodes.forEach(function(n,i){ n.classList.toggle("on", i===idx); });
+  }
+  intro.style.opacity = String(Math.max(0, 1 - t/0.035));
+}
+
+/* ---------- THREE.js scene ---------- */
+var glOK = false;
+var canvas = document.getElementById("gl");
+var distFn = function(t){ return 0; };
+
+function init3D(){
+  if(typeof THREE === "undefined") throw new Error("three missing");
+  var renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  renderer.setClearColor(0x02030a, 1);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(48, 1, 0.1, 2000);
+
+  var SUN = new THREE.Vector3(-0.35, 0.25, 0.9).normalize();
+  var EARTH_R = 6, MOON_R = 1.7;
+  var EARTH_POS = new THREE.Vector3(0,0,0), MOON_POS = new THREE.Vector3(140,0,0);
+
+  var NOISE = [
+    "float hash(vec3 p){p=fract(p*0.3183099+.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}",
+    "vec3 hash3(vec3 p){p=vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6)));return fract(sin(p)*43758.5453);}",
+    "float noise(vec3 x){vec3 i=floor(x);vec3 f=fract(x);f=f*f*(3.0-2.0*f);",
+    "return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),",
+    "mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}",
+    "float fbm(vec3 p){float v=0.0;float a=0.5;for(int i=0;i<5;i++){v+=a*noise(p);p*=2.02;a*=0.5;}return v;}"
+  ].join("\n");
+
+  var VERT = "varying vec3 vObj;varying vec3 vWN;varying vec3 vVN;void main(){vObj=normalize(position);vWN=normalize(mat3(modelMatrix)*normal);vVN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}";
+
+  var earthMat = new THREE.ShaderMaterial({
+    uniforms:{uSun:{value:SUN}, uTime:{value:0}},
+    vertexShader:VERT,
+    fragmentShader:"precision highp float;varying vec3 vObj;varying vec3 vWN;varying vec3 vVN;uniform vec3 uSun;uniform float uTime;\n"+NOISE+"\n"+
+    "void main(){"+
+    "float h=fbm(vObj*2.3+3.0);float land=smoothstep(0.50,0.535,h);"+
+    "vec3 ocean=mix(vec3(0.01,0.06,0.18),vec3(0.04,0.22,0.5),fbm(vObj*7.0));"+
+    "vec3 ground=mix(vec3(0.1,0.27,0.09),vec3(0.5,0.42,0.26),fbm(vObj*5.0+7.0));"+
+    "float lat=abs(vObj.y);ground=mix(ground,vec3(0.92),smoothstep(0.82,0.9,lat));ocean=mix(ocean,vec3(0.86,0.92,0.98),smoothstep(0.88,0.95,lat));"+
+    "vec3 col=mix(ocean,ground,land);"+
+    "float cl=smoothstep(0.52,0.78,fbm(vObj*3.6+vec3(uTime*0.012,0.0,0.0)));col=mix(col,vec3(1.0),cl*0.85);"+
+    "float d=dot(normalize(vWN),uSun);float lit=smoothstep(-0.06,0.3,d);"+
+    "float city=step(0.82,noise(vObj*70.0))*land*(1.0-cl);"+
+    "vec3 night=vec3(0.004,0.008,0.02)+vec3(1.0,0.75,0.35)*city*0.55;"+
+    "float spec=pow(max(dot(reflect(-uSun,normalize(vWN)),vec3(0.0,0.0,1.0)),0.0),30.0)*(1.0-land)*0.35;"+
+    "vec3 outc=mix(night,col*(0.15+1.05*lit)+spec,lit);"+
+    "float rim=pow(1.0-max(dot(normalize(vVN),vec3(0.0,0.0,1.0)),0.0),3.0);outc+=vec3(0.18,0.4,0.9)*rim*0.55*(0.25+lit);"+
+    "gl_FragColor=vec4(outc,1.0);}"
+  });
+  var earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R,96,64), earthMat);
+  scene.add(earth);
+
+  var atmo = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R*1.07,64,48), new THREE.ShaderMaterial({
+    vertexShader:"varying vec3 vN;void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
+    fragmentShader:"varying vec3 vN;void main(){float i=pow(max(0.62-dot(vN,vec3(0.0,0.0,1.0)),0.0),4.0);gl_FragColor=vec4(0.25,0.5,1.0,1.0)*i*1.6;}",
+    side:THREE.BackSide, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false
+  }));
+  scene.add(atmo);
+
+  var moonMat = new THREE.ShaderMaterial({
+    uniforms:{uSun:{value:SUN}},
+    vertexShader:VERT,
+    fragmentShader:"precision highp float;varying vec3 vObj;varying vec3 vWN;varying vec3 vVN;uniform vec3 uSun;\n"+NOISE+"\n"+
+    "void main(){"+
+    "float base=0.52+0.18*fbm(vObj*4.0);float maria=smoothstep(0.52,0.62,fbm(vObj*1.7+5.0));base=mix(base,0.26,maria*0.8);"+
+    "vec3 q=vObj*8.0;vec3 ip=floor(q);float md=9.0;"+
+    "for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){for(int z=-1;z<=1;z++){vec3 g=vec3(float(x),float(y),float(z));vec3 pt=ip+g+hash3(ip+g);md=min(md,length(q-pt));}}}"+
+    "float bowl=1.0-smoothstep(0.0,0.3,md);float rim=smoothstep(0.26,0.32,md)*(1.0-smoothstep(0.32,0.42,md));"+
+    "base=base-0.2*bowl+0.12*rim+(fbm(vObj*30.0)-0.5)*0.12;"+
+    "float d=dot(normalize(vWN),uSun);float lit=smoothstep(-0.02,0.25,d);"+
+    "vec3 col=vec3(base)*vec3(1.0,0.98,0.94);"+
+    "vec3 earthshine=vec3(0.02,0.03,0.05);"+
+    "gl_FragColor=vec4(col*(0.05+lit)+earthshine,1.0);}"
+  });
+  var moon = new THREE.Mesh(new THREE.SphereGeometry(MOON_R,96,64), moonMat);
+  moon.position.copy(MOON_POS);
+  scene.add(moon);
+
+  /* stars */
+  var N = 5200, sp = new Float32Array(N*3), sc = new Float32Array(N*3);
+  for(var i=0;i<N;i++){
+    var u = Math.random()*2-1, th = Math.random()*Math.PI*2, r = 600 + Math.random()*300, s = Math.sqrt(1-u*u);
+    sp[i*3]=r*s*Math.cos(th); sp[i*3+1]=r*u; sp[i*3+2]=r*s*Math.sin(th);
+    var b = 0.35 + Math.pow(Math.random(),3)*0.65, tint = Math.random();
+    sc[i*3]=b*(tint<0.2?1:0.85+0.15*tint); sc[i*3+1]=b*0.9; sc[i*3+2]=b*(tint>0.8?1:0.8+0.2*tint);
+  }
+  var sg = new THREE.BufferGeometry();
+  sg.setAttribute("position", new THREE.BufferAttribute(sp,3));
+  sg.setAttribute("color", new THREE.BufferAttribute(sc,3));
+  var stars = new THREE.Points(sg, new THREE.PointsMaterial({size:1.5, sizeAttenuation:false, vertexColors:true, transparent:true, opacity:0.95, depthWrite:false}));
+  scene.add(stars);
+
+  /* sun glow */
+  var gc = document.createElement("canvas"); gc.width = gc.height = 256;
+  var gx = gc.getContext("2d"), gr = gx.createRadialGradient(128,128,0,128,128,128);
+  gr.addColorStop(0,"rgba(255,248,230,1)"); gr.addColorStop(0.08,"rgba(255,235,190,.85)"); gr.addColorStop(0.3,"rgba(255,190,120,.22)"); gr.addColorStop(1,"rgba(255,160,80,0)");
+  gx.fillStyle = gr; gx.fillRect(0,0,256,256);
+  var sun = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc), blending:THREE.AdditiveBlending, transparent:true, depthWrite:false}));
+  sun.scale.set(150,150,1);
+  scene.add(sun);
+
+  /* trajectory: free-return path around the Moon */
+  var curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(7.2,0.4,2), new THREE.Vector3(30,1,7), new THREE.Vector3(75,1.5,7.5), new THREE.Vector3(118,0.5,4.8),
+    new THREE.Vector3(139,0,-2.9), new THREE.Vector3(152,-0.5,-0.6), new THREE.Vector3(130,-1,-7.5), new THREE.Vector3(80,-1.5,-8.5),
+    new THREE.Vector3(30,-1,-5), new THREE.Vector3(8.4,-0.2,-1.2)
+  ], false, "catmullrom", 0.5);
+  var SEG = 480, pts = curve.getPoints(SEG);
+  var maxD = 0; pts.forEach(function(p){ maxD = Math.max(maxD, p.length()); });
+  distFn = function(t){ var p = curve.getPoint(t); return Math.max(0, (p.length()-EARTH_R)/(maxD-EARTH_R))*252756; };
+  var tg = new THREE.BufferGeometry().setFromPoints(pts);
+  var trail = new THREE.Line(tg, new THREE.LineBasicMaterial({color:0x9fd0ff, transparent:true, opacity:0.55}));
+  trail.geometry.setDrawRange(0,0);
+  scene.add(trail);
+  var ghost = new THREE.Line(tg, new THREE.LineDashedMaterial({color:0x9fd0ff, transparent:true, opacity:0.12, dashSize:2, gapSize:2}));
+  ghost.computeLineDistances(); scene.add(ghost);
+
+  /* Orion */
+  scene.add(new THREE.AmbientLight(0x31456e, 0.9));
+  var dl = new THREE.DirectionalLight(0xfff2dd, 2.1); dl.position.copy(SUN).multiplyScalar(50); scene.add(dl);
+  var orion = new THREE.Group(), body = new THREE.Group();
+  var metal = new THREE.MeshStandardMaterial({color:0xcfd6e2, metalness:0.7, roughness:0.35});
+  var gold  = new THREE.MeshStandardMaterial({color:0xb8863b, metalness:0.8, roughness:0.4});
+  var panel = new THREE.MeshStandardMaterial({color:0x14213f, metalness:0.6, roughness:0.25, emissive:0x0a1430});
+  var cm = new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.34,0.3,32), metal); cm.position.y = 0.52;
+  var sm = new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.5,32), gold); sm.position.y = 0.12;
+  var nz = new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.18,0.18,24), metal); nz.position.y = -0.22;
+  body.add(cm, sm, nz);
+  for(var k=0;k<4;k++){
+    var arm = new THREE.Group();
+    var wing = new THREE.Mesh(new THREE.BoxGeometry(0.75,0.012,0.22), panel); wing.position.x = 0.62; wing.position.y = 0.05;
+    arm.add(wing); arm.rotation.y = k*Math.PI/2 + Math.PI/4; body.add(arm);
+  }
+  body.rotation.x = Math.PI/2;
+  orion.add(body);
+  var orionGlow = new THREE.Sprite(new THREE.SpriteMaterial({map:sun.material.map, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, color:0x9fd0ff}));
+  orionGlow.scale.set(1.4,1.4,1); orion.add(orionGlow);
+  orion.scale.setScalar(1.3);
+  scene.add(orion);
+
+  function smooth(a,b,x){ var t = Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); }
+  var camPos = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3(), fwd = new THREE.Vector3(), offv = new THREE.Vector3();
+  var lookCur = new THREE.Vector3(0,0,0);
+
+  function resize(){
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w,h,false);
+    camera.aspect = w/h; camera.fov = w/h < 0.8 ? 62 : 48; camera.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resize); resize();
+
+  function place(t, time){
+    var P = curve.getPoint(Math.min(0.999,t));
+    var F = curve.getPoint(Math.min(0.999, t + 0.03));
+    orion.position.copy(P);
+    var T = curve.getTangent(Math.min(0.999,t));
+    orion.lookAt(tmp.copy(P).add(T));
+    trail.geometry.setDrawRange(0, Math.floor(t*SEG));
+
+    var intro = 1 - smooth(0,0.16,t);
+    var close = 1 - 0.55*(smooth(0.58,0.64,t)*(1-smooth(0.72,0.8,t)));
+    offv.set(-5.2, 2.0, 5.6).multiplyScalar(close);
+    offv.add(tmp.set(-7, 4.5, 20).multiplyScalar(intro));
+    camPos.copy(P).add(offv);
+
+    var wM = smooth(0.22,0.33,t)*(1-smooth(0.5,0.56,t));
+    var wE = smooth(0.56,0.62,t)*(1-smooth(0.8,0.87,t)) + smooth(0.9,0.97,t);
+    look.copy(F);
+    look.lerp(MOON_POS, wM);
+    look.lerp(EARTH_POS, Math.min(1,wE));
+    look.lerp(EARTH_POS, intro);
+    lookCur.lerp(look, reduce ? 1 : 0.12);
+    camera.position.copy(camPos);
+    camera.lookAt(lookCur);
+    stars.position.copy(camPos);
+    sun.position.copy(camPos).addScaledVector(SUN, 520);
+    sun.material.opacity = 1;
+    earthMat.uniforms.uTime.value = time;
+    earth.rotation.y = time*0.03;
+    atmo.rotation.copy(earth.rotation);
+  }
+
+  var clock = new THREE.Clock();
+  function frame(){
+    var dt = Math.min(0.05, clock.getDelta());
+    tSmooth += (tTarget - tSmooth) * (reduce ? 1 : 1 - Math.pow(0.0005, dt));
+    place(tSmooth, clock.elapsedTime);
+    hud(tSmooth);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  place(0,0); lookCur.copy(EARTH_POS);
+  frame();
+  glOK = true;
+}
+
+var lastHud = "";
+function hud(t){
+  setActive(t);
+  var day = Math.min(10, 1 + Math.floor(t*9.99));
+  var d = Math.round(distFn(t));
+  var s = "Flight day " + day;
+  var ds = d.toLocaleString("en-US") + " mi";
+  if(s + ds !== lastHud){ hudDay.textContent = s; hudDist.textContent = ds; lastHud = s + ds; }
+}
+
+try { init3D(); }
+catch(e){
+  document.documentElement.classList.add("no-gl");
+  (function loop(){ tSmooth = tTarget; hud(tSmooth); requestAnimationFrame(loop); })();
+}
+
+/* ---------- Voices ---------- */
+var speakers = ["All"].concat(["Reid Wiseman","Victor Glover","Christina Koch","Jeremy Hansen","Mission Control","Rob Navias"].filter(function(n){ return quotes.some(function(q){ return q.who === n; }); }));
+var fEl = document.getElementById("filters"), qEl = document.getElementById("quotes");
+quotes.forEach(function(q){
+  var f = document.createElement("figure"); f.className = "q" + (q.big ? " big" : ""); f.dataset.who = q.who; f.style.margin = "0 0 18px";
+  var p = document.createElement("p"); p.textContent = q.text;
+  var ft = document.createElement("footer");
+  var b = document.createElement("b"); b.textContent = q.who;
+  var c = document.createElement("span"); c.textContent = q.ctx;
+  var a = document.createElement("a"); a.href = q.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = q.src;
+  ft.appendChild(b); ft.appendChild(c); ft.appendChild(a);
+  f.appendChild(p); f.appendChild(ft); qEl.appendChild(f);
+});
+speakers.forEach(function(s,i){
+  var b = document.createElement("button"); b.type = "button"; b.textContent = s; b.setAttribute("aria-pressed", i===0 ? "true":"false");
+  b.addEventListener("click", function(){
+    Array.prototype.forEach.call(fEl.children, function(x){ x.setAttribute("aria-pressed", x===b ? "true":"false"); });
+    Array.prototype.forEach.call(qEl.children, function(q){ q.hidden = !(s === "All" || q.dataset.who === s); });
+  });
+  fEl.appendChild(b);
+});
+
+/* ---------- Gallery + lightbox ---------- */
+var gEl = document.getElementById("gallery-grid"), lb = document.getElementById("lb"), lbImg = document.getElementById("lbImg"), lbCap = document.getElementById("lbCap"), lastFocus = null;
+photos.forEach(function(ph){
+  var fig = document.createElement("figure"); fig.className = "shot" + (ph.wide ? " wide":"");
+  var btn = document.createElement("button"); btn.type = "button"; btn.setAttribute("aria-label", "Enlarge: " + ph.t);
+  var img = document.createElement("img"); img.src = P_IMG + ph.f; img.alt = ph.t + ". " + ph.d; img.loading = "lazy";
+  img.addEventListener("error", function(){ fig.classList.add("failed"); });
+  btn.appendChild(img);
+  var cap = document.createElement("figcaption");
+  var b = document.createElement("b"); b.textContent = ph.t;
+  cap.appendChild(b); cap.appendChild(document.createTextNode(ph.d + " Credit: " + ph.c + "."));
+  btn.addEventListener("click", function(){
+    if(fig.classList.contains("failed")) return;
+    lastFocus = btn; lbImg.src = img.src; lbImg.alt = img.alt; lbCap.textContent = ph.t + " · " + ph.d + " Credit: " + ph.c + ".";
+    lb.classList.add("on"); document.getElementById("lbClose").focus();
+  });
+  fig.appendChild(btn); fig.appendChild(cap); gEl.appendChild(fig);
+});
+function closeLb(){ lb.classList.remove("on"); lbImg.removeAttribute("src"); if(lastFocus) lastFocus.focus(); }
+document.getElementById("lbClose").addEventListener("click", closeLb);
+lb.addEventListener("click", function(e){ if(e.target === lb) closeLb(); });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape" && lb.classList.contains("on")) closeLb(); });
+})();
+</script>
+</body>
+</html>
